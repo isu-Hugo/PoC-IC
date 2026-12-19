@@ -22,12 +22,39 @@ async function fetchJson(path) {
   return { missing: false, data: await response.json() };
 }
 
+function isHttpUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function verifyProvider(provider) {
   if (!provider || typeof provider !== "object" || Array.isArray(provider)) {
-    return { ok: false, missing: [...PROVIDER_FIELDS] };
+    return {
+      ok: false,
+      missing: [...PROVIDER_FIELDS],
+      invalid: [...PROVIDER_FIELDS],
+      errors: [`Configure o provedor: falta ${PROVIDER_FIELDS.join(", ")}.`]
+    };
   }
+
   const missing = PROVIDER_FIELDS.filter((key) => asText(provider[key]) === "");
-  return { ok: missing.length === 0, missing };
+  const invalid = new Set(missing);
+  const errors = [];
+  if (missing.length > 0) {
+    errors.push(`Configure o provedor: falta ${missing.join(", ")}.`);
+  }
+
+  const url = asText(provider.url);
+  if (url !== "" && !isHttpUrl(url)) {
+    invalid.add("url");
+    errors.push("A URL do provedor deve ser um endereço http:// ou https:// válido.");
+  }
+
+  return { ok: errors.length === 0, missing, invalid: [...invalid], errors };
 }
 
 export function normalizeProvider(provider) {
@@ -125,7 +152,7 @@ async function resolveProvider(storedProvider) {
     return { provider, needsProviderForm: false, errors: [] };
   }
 
-  const errors = [`Configure o provedor: falta ${check.missing.join(", ")}.`];
+  const errors = [...check.errors];
   if (fileError) errors.push(fileError);
   return { provider, needsProviderForm: true, errors };
 }
@@ -168,6 +195,8 @@ export async function loadConfigs() {
     provider: providerResult.provider,
     fields: fieldsResult.fields,
     needsProviderForm: providerResult.needsProviderForm,
+    providerErrors: providerResult.errors,
+    fieldsErrors: fieldsResult.errors,
     errors: [...providerResult.errors, ...fieldsResult.errors]
   };
 }

@@ -1,5 +1,5 @@
-import { loadConfigs } from "./loader.js";
-import { setFields } from "./storage.js";
+import { loadConfigs, normalizeProvider, verifyProvider } from "./loader.js";
+import { setFields, setProvider } from "./storage.js";
 
 const LAMP_MAX_LUX = 1000;
 const SOUND_MAX_DB = 120;
@@ -10,9 +10,30 @@ const fieldsContainer = document.querySelector("#fields");
 const roomElement = document.querySelector("#room");
 const roomDevices = document.querySelector("#room-devices");
 const roomExtra = document.querySelector("#room-extra");
+const providerDialog = document.querySelector("#provider-dialog");
+const providerForm = document.querySelector("#provider-form");
+const providerFormError = document.querySelector("#provider-form-error");
+const openProviderFormButton = document.querySelector("#open-provider-form");
+const closeProviderFormButton = document.querySelector("#close-provider-form");
+const cancelProviderFormButton = document.querySelector("#cancel-provider-form");
+const removeProviderButton = document.querySelector("#remove-provider-config");
+const toggleApiKeyButton = document.querySelector("#toggle-api-key");
+const providerFields = {
+  url: document.querySelector("#provider-url"),
+  model: document.querySelector("#provider-model"),
+  apiKey: document.querySelector("#provider-api-key"),
+  systemPrompt: document.querySelector("#provider-system-prompt")
+};
 
 const visuals = [];
-let state = { provider: null, fields: [], needsProviderForm: false, errors: [] };
+let state = {
+  provider: null,
+  fields: [],
+  needsProviderForm: false,
+  providerErrors: [],
+  fieldsErrors: [],
+  errors: []
+};
 
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
@@ -191,13 +212,174 @@ function renderFields(fields) {
   });
 }
 
+function showProviderMessage(messages, tone = "error") {
+  const list = Array.isArray(messages) ? messages.filter(Boolean) : [messages].filter(Boolean);
+  providerFormError.dataset.tone = tone;
+  providerFormError.hidden = list.length === 0;
+  providerFormError.textContent = list.join("\n");
+}
+
+function setProviderFieldValidity(invalidKeys = []) {
+  const invalid = new Set(invalidKeys);
+  Object.entries(providerFields).forEach(([key, input]) => {
+    if (!input) return;
+    if (invalid.has(key)) {
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", "provider-form-error");
+    } else {
+      input.removeAttribute("aria-invalid");
+      input.removeAttribute("aria-describedby");
+    }
+  });
+}
+
+function clearProviderFieldValidity(input) {
+  input.removeAttribute("aria-invalid");
+  input.removeAttribute("aria-describedby");
+}
+
+function resetApiKeyVisibility() {
+  providerFields.apiKey.type = "password";
+  toggleApiKeyButton.textContent = "Mostrar";
+  toggleApiKeyButton.setAttribute("aria-pressed", "false");
+}
+
+function fillProviderForm(provider) {
+  const normalized = normalizeProvider(provider);
+  Object.entries(providerFields).forEach(([key, input]) => {
+    if (input) input.value = normalized[key] ?? "";
+  });
+  resetApiKeyVisibility();
+}
+
+function readProviderForm() {
+  return Object.fromEntries(
+    Object.entries(providerFields).map(([key, input]) => [key, input ? input.value : ""])
+  );
+}
+
+function focusFirstInvalid(check) {
+  const first = check.invalid[0];
+  if (first && providerFields[first]) providerFields[first].focus();
+}
+
+function openProviderForm({ errors = state.providerErrors, invalidKeys, focusField } = {}) {
+  fillProviderForm(state.provider);
+  const check = verifyProvider(state.provider);
+  const invalid = invalidKeys ?? (errors.length > 0 ? check.invalid : []);
+  setProviderFieldValidity(invalid);
+  showProviderMessage(errors);
+
+  if (!providerDialog.open) providerDialog.showModal();
+
+  const targetKey = focusField ?? (errors.length > 0 ? check.invalid[0] : null);
+  const target = (targetKey && providerFields[targetKey]) || providerFields.url;
+  if (target) target.focus();
+}
+
+function closeProviderForm() {
+  if (providerDialog.open) providerDialog.close();
+}
+
+function cleanupProviderForm() {
+  showProviderMessage([]);
+  setProviderFieldValidity([]);
+  resetApiKeyVisibility();
+}
+
+async function handleProviderSubmit(event) {
+  event.preventDefault();
+  const candidate = normalizeProvider(readProviderForm());
+  const check = verifyProvider(candidate);
+
+  if (!check.ok) {
+    showProviderMessage(check.errors);
+    setProviderFieldValidity(check.invalid);
+    focusFirstInvalid(check);
+    return;
+  }
+
+  if (!setProvider(candidate)) {
+    showProviderMessage(["Não foi possível salvar a configuração neste navegador."]);
+    return;
+  }
+
+  try {
+    state = await loadConfigs();
+  } catch (error) {
+    showProviderMessage([`A configuração foi salva, mas não foi possível recarregar os dados: ${error.message}`]);
+    return;
+  }
+
+  if (state.needsProviderForm) {
+    showProviderMessage(state.providerErrors);
+    setProviderFieldValidity(verifyProvider(state.provider).invalid);
+    return;
+  }
+
+  closeProviderForm();
+}
+
+async function handleRemoveProvider() {
+  if (!setProvider(normalizeProvider({}))) {
+    showProviderMessage(["Não foi possível remover a configuração neste navegador."]);
+    return;
+  }
+
+  try {
+    state = await loadConfigs();
+  } catch (error) {
+    showProviderMessage([`Não foi possível recarregar os dados após remover a configuração: ${error.message}`]);
+    return;
+  }
+
+  fillProviderForm(state.provider);
+  setProviderFieldValidity([]);
+  const check = verifyProvider(state.provider);
+  showProviderMessage(
+    ["Configuração do provedor removida deste navegador.", ...state.providerErrors],
+    "info"
+  );
+  focusFirstInvalid(check);
+}
+
+function handleToggleApiKey() {
+  const isHidden = providerFields.apiKey.type === "password";
+  providerFields.apiKey.type = isHidden ? "text" : "password";
+  toggleApiKeyButton.textContent = isHidden ? "Ocultar" : "Mostrar";
+  toggleApiKeyButton.setAttribute("aria-pressed", String(isHidden));
+  providerFields.apiKey.focus();
+}
+
+function bindProviderFormEvents() {
+  openProviderFormButton.addEventListener("click", () => openProviderForm());
+  closeProviderFormButton.addEventListener("click", closeProviderForm);
+  cancelProviderFormButton.addEventListener("click", closeProviderForm);
+  removeProviderButton.addEventListener("click", handleRemoveProvider);
+  toggleApiKeyButton.addEventListener("click", handleToggleApiKey);
+  providerForm.addEventListener("submit", handleProviderSubmit);
+  providerDialog.addEventListener("close", cleanupProviderForm);
+  providerDialog.addEventListener("click", (event) => {
+    if (event.target === providerDialog) closeProviderForm();
+  });
+
+  Object.values(providerFields).forEach((input) => {
+    if (!input) return;
+    input.addEventListener("input", () => clearProviderFieldValidity(input));
+  });
+}
+
 async function init() {
   try {
     state = await loadConfigs();
     renderFields(state.fields);
     buildRoomVisuals(state.fields);
-    if (state.errors.length > 0) {
-      console.warn("Avisos ao carregar configurações:", state.errors);
+    if (state.fieldsErrors.length > 0) {
+      console.warn("Avisos ao carregar campos:", state.fieldsErrors);
+    }
+    if (state.needsProviderForm) {
+      const check = verifyProvider(state.provider);
+      openProviderForm({ errors: state.providerErrors, focusField: check.invalid[0] });
     }
   } catch (error) {
     console.error("Falha ao carregar configurações:", error);
@@ -207,4 +389,5 @@ async function init() {
   }
 }
 
+bindProviderFormEvents();
 init();

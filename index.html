@@ -9,8 +9,11 @@
 <body>
   <header class="app-header">
     <div class="app-header__content">
-      <h1 class="app-header__title">PoC-IC</h1>
-      <p class="app-header__subtitle">Observação do aluno a partir das condições da sala</p>
+      <div class="app-header__brand">
+        <h1 class="app-header__title">PoC-IC</h1>
+        <p class="app-header__subtitle">Observação do aluno a partir das condições da sala</p>
+      </div>
+      <button type="button" class="button button--secondary" id="open-provider-form">Configurar provedor</button>
     </div>
   </header>
 
@@ -55,6 +58,52 @@
       </section>
     </div>
   </main>
+
+  <dialog class="dialog" id="provider-dialog" aria-labelledby="provider-dialog-title">
+    <form class="provider-form" id="provider-form" novalidate autocomplete="off">
+      <div class="dialog__header">
+        <div>
+          <h2 class="dialog__title" id="provider-dialog-title">Configuração do provedor</h2>
+          <p class="dialog__hint">Os dados ficam salvos apenas neste navegador (LocalStorage).</p>
+        </div>
+        <button type="button" class="button button--icon" id="close-provider-form" aria-label="Fechar formulário">×</button>
+      </div>
+
+      <div class="form-error" id="provider-form-error" role="alert" hidden></div>
+
+      <div class="form-field">
+        <label class="form-field__label" for="provider-url">URL do provedor</label>
+        <input class="form-field__input" id="provider-url" name="url" type="url" inputmode="url" autocomplete="url" placeholder="https://provedor.example/v1/chat/completions" required>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-field">
+          <label class="form-field__label" for="provider-model">Modelo</label>
+          <input class="form-field__input" id="provider-model" name="model" type="text" autocomplete="off" placeholder="openai/gpt-4o-mini" required>
+        </div>
+        <div class="form-field">
+          <label class="form-field__label" for="provider-api-key">Chave de API</label>
+          <div class="form-field__secret">
+            <input class="form-field__input" id="provider-api-key" name="apiKey" type="password" autocomplete="off" required>
+            <button type="button" class="button button--ghost button--compact" id="toggle-api-key" aria-pressed="false">Mostrar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-field__label" for="provider-system-prompt">System Prompt <span class="form-field__optional">(opcional)</span></label>
+        <textarea class="form-field__input form-field__textarea" id="provider-system-prompt" name="systemPrompt" rows="4"></textarea>
+      </div>
+
+      <div class="dialog__actions">
+        <button type="button" class="button button--danger-ghost" id="remove-provider-config">Remover configuração</button>
+        <div class="dialog__actions-end">
+          <button type="button" class="button button--secondary" id="cancel-provider-form">Cancelar</button>
+          <button type="submit" class="button button--primary" id="save-provider-form">Salvar configuração</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
 
   <script type="module" src="js/main.js"></script>
 </body>
