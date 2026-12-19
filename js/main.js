@@ -196,7 +196,19 @@ function buildRoomVisuals(fields) {
   updateVisuals(fields);
 }
 
-function applyFieldInput(field, input) {
+function applyLoadedConfigs(nextState) {
+  state = nextState;
+  renderFields(state.fields);
+  buildRoomVisuals(state.fields);
+  if (state.fieldsErrors.length > 0) {
+    console.warn("Avisos ao carregar campos:", state.fieldsErrors);
+  }
+}
+
+function applyFieldInput(fieldId, input) {
+  const field = state.fields.find((item) => item.id === fieldId);
+  if (!field) return false;
+
   const raw = input.value.trim();
   if (raw === "") return false;
   const value = Number(raw);
@@ -245,9 +257,12 @@ function renderFields(fields) {
     input.step = "any";
     input.id = inputId;
     input.value = String(field.value);
-    input.addEventListener("input", () => applyFieldInput(field, input));
+    input.addEventListener("input", () => applyFieldInput(field.id, input));
     input.addEventListener("change", () => {
-      if (!applyFieldInput(field, input)) input.value = String(field.value);
+      if (!applyFieldInput(field.id, input)) {
+        const current = state.fields.find((item) => item.id === field.id);
+        input.value = String(current ? current.value : field.value);
+      }
     });
 
     control.append(input, createElement("span", "field-card__suffix", field.unit));
@@ -545,7 +560,7 @@ async function handleProviderSubmit(event) {
   }
 
   try {
-    state = await loadConfigs();
+    applyLoadedConfigs(await loadConfigs());
   } catch (error) {
     showProviderMessage([`A configuração foi salva, mas não foi possível recarregar os dados: ${error.message}`]);
     return;
@@ -567,7 +582,7 @@ async function handleRemoveProvider() {
   }
 
   try {
-    state = await loadConfigs();
+    applyLoadedConfigs(await loadConfigs());
   } catch (error) {
     showProviderMessage([`Não foi possível recarregar os dados após remover a configuração: ${error.message}`]);
     return;
@@ -635,12 +650,7 @@ function bindAnalysisEvents() {
 
 async function init() {
   try {
-    state = await loadConfigs();
-    renderFields(state.fields);
-    buildRoomVisuals(state.fields);
-    if (state.fieldsErrors.length > 0) {
-      console.warn("Avisos ao carregar campos:", state.fieldsErrors);
-    }
+    applyLoadedConfigs(await loadConfigs());
     if (state.needsProviderForm) {
       const check = verifyProvider(state.provider);
       openProviderForm({ errors: state.providerErrors, focusField: check.invalid[0] });
