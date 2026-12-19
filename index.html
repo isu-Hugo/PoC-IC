@@ -45,13 +45,19 @@
 
     <div class="side-column">
       <section class="card" aria-labelledby="fields-title">
-        <h2 class="section-title" id="fields-title">Condições do ambiente</h2>
+        <div class="section-header">
+          <h2 class="section-title" id="fields-title">Condições do ambiente</h2>
+          <button type="button" class="button button--secondary button--compact" id="open-field-form">Adicionar variável</button>
+        </div>
         <p class="section-hint">Ajuste os valores observados na sala. As mudanças atualizam a representação visual.</p>
         <div class="fields" id="fields"></div>
       </section>
 
       <section class="card" aria-labelledby="output-title">
-        <h2 class="section-title" id="output-title">Análise da IA</h2>
+        <div class="section-header">
+          <h2 class="section-title" id="output-title">Análise da IA</h2>
+          <button type="button" class="button button--primary" id="analyze-button">Analisar com IA</button>
+        </div>
         <div class="ai-output" id="ai-output" aria-live="polite">
           <p class="ai-output__placeholder">A análise aparecerá aqui após o envio ao provedor.</p>
         </div>
@@ -103,6 +109,58 @@
         </div>
       </div>
     </form>
+  </dialog>
+
+  <dialog class="dialog" id="field-dialog" aria-labelledby="field-dialog-title">
+    <form class="provider-form field-form" id="field-form" novalidate autocomplete="off">
+      <div class="dialog__header">
+        <div>
+          <h2 class="dialog__title" id="field-dialog-title">Adicionar variável do ambiente</h2>
+          <p class="dialog__hint">A variável fica salva apenas neste navegador e entra no prompt e nos indicadores da sala.</p>
+        </div>
+        <button type="button" class="button button--icon" id="close-field-form" aria-label="Fechar formulário">×</button>
+      </div>
+
+      <div class="form-error" id="field-form-error" role="alert" hidden></div>
+
+      <div class="form-field">
+        <label class="form-field__label" for="field-title">Título</label>
+        <input class="form-field__input" id="field-title" name="title" type="text" autocomplete="off" placeholder="Umidade do ar" required>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-field">
+          <label class="form-field__label" for="field-unit">Unidade</label>
+          <input class="form-field__input" id="field-unit" name="unit" type="text" autocomplete="off" placeholder="%, lux, dB, °C" required>
+        </div>
+        <div class="form-field">
+          <label class="form-field__label" for="field-default">Valor inicial</label>
+          <input class="form-field__input" id="field-default" name="default" type="number" step="any" inputmode="decimal" placeholder="50" required>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-field__label" for="field-description">Descrição <span class="form-field__optional">(contexto para a IA)</span></label>
+        <textarea class="form-field__input form-field__textarea" id="field-description" name="description" rows="3" placeholder="Explique o que este valor representa na sala." required></textarea>
+      </div>
+
+      <div class="dialog__actions dialog__actions--end">
+        <div class="dialog__actions-end">
+          <button type="button" class="button button--secondary" id="cancel-field-form">Cancelar</button>
+          <button type="submit" class="button button--primary" id="save-field-form">Adicionar</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dialog dialog--error" id="error-dialog" role="alertdialog" aria-labelledby="error-dialog-title" aria-describedby="error-dialog-message">
+    <div class="error-dialog">
+      <h2 class="dialog__title" id="error-dialog-title">Erro na requisição</h2>
+      <p class="error-dialog__message" id="error-dialog-message"></p>
+      <div class="dialog__actions dialog__actions--end">
+        <button type="button" class="button button--primary" id="close-error-dialog">Fechar</button>
+      </div>
+    </div>
   </dialog>
 
   <script type="module" src="js/main.js"></script>

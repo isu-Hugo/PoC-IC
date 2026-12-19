@@ -116,6 +116,11 @@ body {
   box-shadow: 0 0 0 3px rgba(47, 111, 237, 0.25);
 }
 
+.button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
 .button--primary {
   border-color: var(--color-accent);
   background: var(--color-accent);
@@ -223,6 +228,19 @@ body {
   margin: 0 0 var(--space-3);
   font-size: 1rem;
   font-weight: 700;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+}
+
+.section-header .section-title {
+  margin-bottom: 0;
 }
 
 .room-section .section-title {
@@ -588,7 +606,32 @@ body {
   margin-bottom: var(--space-1);
 }
 
+.field-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.field-card__badge {
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.field-card__remove {
+  padding: 2px 6px;
+  font-size: 0.72rem;
+}
+
 .field-card__title {
+  min-width: 0;
   margin: 0;
   font-size: 0.95rem;
   font-weight: 700;
@@ -662,6 +705,32 @@ body {
 .ai-output__placeholder {
   margin: 0;
   color: var(--color-muted);
+  font-size: 0.84rem;
+}
+
+.ai-output[data-state="loading"] {
+  border-style: solid;
+}
+
+.ai-output[data-state="error"] {
+  border-style: solid;
+  border-color: rgba(192, 57, 43, 0.3);
+  background: var(--color-danger-soft);
+}
+
+.ai-output__loading,
+.ai-output__error,
+.ai-output__result {
+  margin: 0;
+}
+
+.ai-output__loading {
+  color: var(--color-muted);
+  font-size: 0.84rem;
+}
+
+.ai-output__error {
+  color: var(--color-danger);
   font-size: 0.84rem;
 }
 
@@ -817,6 +886,35 @@ body {
   display: flex;
   gap: var(--space-2);
   flex-wrap: wrap;
+}
+
+.dialog__actions--end {
+  justify-content: flex-end;
+}
+
+.dialog--error {
+  width: min(480px, calc(100vw - 2rem));
+}
+
+.dialog--error .dialog__title {
+  color: var(--color-danger);
+}
+
+.error-dialog {
+  display: grid;
+  gap: var(--space-4);
+  max-height: inherit;
+  padding: var(--space-5);
+  overflow-y: auto;
+}
+
+.error-dialog__message {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 840px) {

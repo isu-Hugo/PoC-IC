@@ -1,4 +1,11 @@
-import { loadConfigs, normalizeProvider, verifyProvider } from "./loader.js";
+import {
+  loadConfigs,
+  normalizeFields,
+  normalizeProvider,
+  verifyFields,
+  verifyProvider
+} from "./loader.js";
+import { requestProvider } from "./requester.js";
 import { setFields, setProvider } from "./storage.js";
 
 const LAMP_MAX_LUX = 1000;
@@ -24,8 +31,33 @@ const providerFields = {
   apiKey: document.querySelector("#provider-api-key"),
   systemPrompt: document.querySelector("#provider-system-prompt")
 };
+const openFieldFormButton = document.querySelector("#open-field-form");
+const fieldDialog = document.querySelector("#field-dialog");
+const fieldForm = document.querySelector("#field-form");
+const fieldFormError = document.querySelector("#field-form-error");
+const closeFieldFormButton = document.querySelector("#close-field-form");
+const cancelFieldFormButton = document.querySelector("#cancel-field-form");
+const fieldInputs = {
+  title: document.querySelector("#field-title"),
+  unit: document.querySelector("#field-unit"),
+  description: document.querySelector("#field-description"),
+  defaultValue: document.querySelector("#field-default")
+};
+const FIELD_FORM_FIELDS = {
+  title: fieldInputs.title,
+  unit: fieldInputs.unit,
+  default: fieldInputs.defaultValue,
+  description: fieldInputs.description
+};
+const analyzeButton = document.querySelector("#analyze-button");
+const aiOutput = document.querySelector("#ai-output");
+const errorDialog = document.querySelector("#error-dialog");
+const errorDialogTitle = document.querySelector("#error-dialog-title");
+const errorDialogMessage = document.querySelector("#error-dialog-message");
+const closeErrorDialogButton = document.querySelector("#close-error-dialog");
 
 const visuals = [];
+let isAnalyzing = false;
 let state = {
   provider: null,
   fields: [],
@@ -192,7 +224,19 @@ function renderFields(fields) {
     const header = createElement("div", "field-card__header");
     const label = createElement("label", "field-card__title", field.title);
     label.htmlFor = inputId;
-    header.append(label, createElement("span", "field-card__unit", field.unit));
+    const meta = createElement("div", "field-card__meta");
+    if (field.custom) {
+      meta.append(createElement("span", "field-card__badge", "Personalizada"));
+    }
+    meta.append(createElement("span", "field-card__unit", field.unit));
+    if (field.custom) {
+      const removeButton = createElement("button", "button button--danger-ghost field-card__remove", "Remover");
+      removeButton.type = "button";
+      removeButton.setAttribute("aria-label", `Remover variável ${field.title}`);
+      removeButton.addEventListener("click", () => removeCustomField(field.id));
+      meta.append(removeButton);
+    }
+    header.append(label, meta);
 
     const description = createElement("p", "field-card__description", field.description);
     const control = createElement("div", "field-card__control");
@@ -210,6 +254,202 @@ function renderFields(fields) {
     card.append(header, description, control);
     fieldsContainer.appendChild(card);
   });
+}
+
+function slugifyFieldTitle(title) {
+  const base = title
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return base || "variavel";
+}
+
+function createFieldId(title) {
+  const base = slugifyFieldTitle(title);
+  const usedIds = new Set(state.fields.map((field) => field.id));
+  if (!usedIds.has(base)) return base;
+  let suffix = 2;
+  while (usedIds.has(`${base}-${suffix}`)) suffix += 1;
+  return `${base}-${suffix}`;
+}
+
+function removeCustomField(fieldId) {
+  const nextFields = state.fields.filter((field) => !(field.custom && field.id === fieldId));
+  if (nextFields.length === state.fields.length) return;
+
+  if (!setFields(nextFields)) {
+    openErrorDialog(
+      "Não foi possível salvar a remoção da variável neste navegador.",
+      "Erro ao salvar"
+    );
+    return;
+  }
+
+  state.fields = nextFields;
+  renderFields(state.fields);
+  buildRoomVisuals(state.fields);
+  openFieldFormButton.focus();
+}
+
+function showFieldMessage(messages, tone = "error") {
+  const list = Array.isArray(messages) ? messages.filter(Boolean) : [messages].filter(Boolean);
+  fieldFormError.dataset.tone = tone;
+  fieldFormError.hidden = list.length === 0;
+  fieldFormError.textContent = list.join("\n");
+}
+
+function invalidFieldKeys(errors) {
+  return Object.keys(FIELD_FORM_FIELDS).filter((key) =>
+    errors.some((error) => error.includes(`"${key}"`))
+  );
+}
+
+function setFieldValidity(invalidKeys = []) {
+  const invalid = new Set(invalidKeys);
+  Object.entries(FIELD_FORM_FIELDS).forEach(([key, input]) => {
+    if (!input) return;
+    if (invalid.has(key)) {
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", "field-form-error");
+    } else {
+      input.removeAttribute("aria-invalid");
+      input.removeAttribute("aria-describedby");
+    }
+  });
+}
+
+function clearFieldValidity(input) {
+  input.removeAttribute("aria-invalid");
+  input.removeAttribute("aria-describedby");
+}
+
+function focusFirstInvalidField(errors) {
+  const key = invalidFieldKeys(errors)[0];
+  const input = key ? FIELD_FORM_FIELDS[key] : fieldInputs.title;
+  if (input) input.focus();
+}
+
+function openFieldForm() {
+  fieldForm.reset();
+  showFieldMessage([]);
+  setFieldValidity([]);
+  if (!fieldDialog.open) fieldDialog.showModal();
+  fieldInputs.title.focus();
+}
+
+function closeFieldForm() {
+  if (fieldDialog.open) fieldDialog.close();
+}
+
+function cleanupFieldForm() {
+  showFieldMessage([]);
+  setFieldValidity([]);
+}
+
+function readFieldForm() {
+  return {
+    title: fieldInputs.title.value.trim(),
+    unit: fieldInputs.unit.value.trim(),
+    description: fieldInputs.description.value.trim(),
+    defaultRaw: fieldInputs.defaultValue.value.trim()
+  };
+}
+
+function handleFieldSubmit(event) {
+  event.preventDefault();
+  const form = readFieldForm();
+  const candidate = {
+    id: createFieldId(form.title),
+    title: form.title,
+    unit: form.unit,
+    description: form.description,
+    default: form.defaultRaw === "" ? "" : Number(form.defaultRaw),
+    custom: true
+  };
+  const check = verifyFields([candidate]);
+
+  if (!check.ok) {
+    showFieldMessage(check.errors);
+    setFieldValidity(invalidFieldKeys(check.errors));
+    focusFirstInvalidField(check.errors);
+    return;
+  }
+
+  const [normalized] = normalizeFields([candidate]);
+  const nextFields = [...state.fields, normalized];
+  if (!setFields(nextFields)) {
+    showFieldMessage(["Não foi possível salvar a variável neste navegador."]);
+    return;
+  }
+
+  state.fields = nextFields;
+  renderFields(state.fields);
+  buildRoomVisuals(state.fields);
+  closeFieldForm();
+}
+
+function setOutputMessage(message, stateName) {
+  aiOutput.dataset.state = stateName;
+  aiOutput.replaceChildren(createElement("p", `ai-output__${stateName}`, message));
+}
+
+function openErrorDialog(message, title = "Erro na requisição") {
+  errorDialogTitle.textContent = title;
+  errorDialogMessage.textContent = message || "Ocorreu um erro inesperado.";
+  if (!errorDialog.open) errorDialog.showModal();
+  closeErrorDialogButton.focus();
+}
+
+function closeErrorDialog() {
+  if (errorDialog.open) errorDialog.close();
+}
+
+function openProviderForAnalysis() {
+  const check = verifyProvider(state.provider);
+  const errors = state.providerErrors.length > 0 ? state.providerErrors : check.errors;
+  openProviderForm({ errors, focusField: check.invalid[0] });
+}
+
+async function handleAnalyze() {
+  if (isAnalyzing) return;
+
+  const providerCheck = verifyProvider(state.provider);
+  if (state.needsProviderForm || !providerCheck.ok) {
+    openProviderForAnalysis();
+    return;
+  }
+
+  if (!Array.isArray(state.fields) || state.fields.length === 0) {
+    openErrorDialog(
+      "Não há variáveis do ambiente para analisar. Verifique os campos e tente novamente.",
+      "Não foi possível analisar"
+    );
+    return;
+  }
+
+  isAnalyzing = true;
+  analyzeButton.disabled = true;
+  analyzeButton.textContent = "Analisando...";
+  analyzeButton.setAttribute("aria-busy", "true");
+  aiOutput.setAttribute("aria-busy", "true");
+  setOutputMessage("Analisando as condições da sala...", "loading");
+
+  try {
+    const answer = await requestProvider(state.provider, state.fields);
+    setOutputMessage(answer, "result");
+  } catch (error) {
+    console.error("Falha na requisição ao provedor:", error);
+    setOutputMessage("Não foi possível gerar a análise.", "error");
+    openErrorDialog(error?.message || "Falha inesperada ao contatar o provedor.", "Erro na requisição");
+  } finally {
+    isAnalyzing = false;
+    analyzeButton.disabled = false;
+    analyzeButton.textContent = "Analisar com IA";
+    analyzeButton.removeAttribute("aria-busy");
+    aiOutput.removeAttribute("aria-busy");
+  }
 }
 
 function showProviderMessage(messages, tone = "error") {
@@ -369,6 +609,30 @@ function bindProviderFormEvents() {
   });
 }
 
+function bindFieldFormEvents() {
+  openFieldFormButton.addEventListener("click", openFieldForm);
+  closeFieldFormButton.addEventListener("click", closeFieldForm);
+  cancelFieldFormButton.addEventListener("click", closeFieldForm);
+  fieldForm.addEventListener("submit", handleFieldSubmit);
+  fieldDialog.addEventListener("close", cleanupFieldForm);
+  fieldDialog.addEventListener("click", (event) => {
+    if (event.target === fieldDialog) closeFieldForm();
+  });
+
+  Object.values(fieldInputs).forEach((input) => {
+    if (!input) return;
+    input.addEventListener("input", () => clearFieldValidity(input));
+  });
+}
+
+function bindAnalysisEvents() {
+  analyzeButton.addEventListener("click", handleAnalyze);
+  closeErrorDialogButton.addEventListener("click", closeErrorDialog);
+  errorDialog.addEventListener("click", (event) => {
+    if (event.target === errorDialog) closeErrorDialog();
+  });
+}
+
 async function init() {
   try {
     state = await loadConfigs();
@@ -390,4 +654,6 @@ async function init() {
 }
 
 bindProviderFormEvents();
+bindFieldFormEvents();
+bindAnalysisEvents();
 init();
