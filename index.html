@@ -7,10 +7,55 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main>
-    <h1>PoC-IC</h1>
-    <p id="status">Carregando configurações...</p>
+  <header class="app-header">
+    <div class="app-header__content">
+      <h1 class="app-header__title">PoC-IC</h1>
+      <p class="app-header__subtitle">Observação do aluno a partir das condições da sala</p>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <section class="card room-section" aria-labelledby="room-title">
+      <h2 class="section-title" id="room-title">Sala de aula</h2>
+      <div class="room" id="room">
+        <div class="room__wall">
+          <div class="room__blackboard" aria-hidden="true">Quadro</div>
+        </div>
+        <div class="room__floor">
+          <div class="room__desk-area">
+            <div class="student" aria-hidden="true">
+              <div class="student__head"></div>
+              <div class="student__body"></div>
+            </div>
+            <div class="desk" aria-hidden="true">
+              <div class="desk__top"></div>
+              <div class="desk__front"></div>
+            </div>
+            <span class="room__student-label">Aluno em observação</span>
+          </div>
+        </div>
+        <div class="room__lighting" aria-hidden="true"></div>
+        <div class="room__devices" id="room-devices"></div>
+      </div>
+      <div class="room-extra" id="room-extra"></div>
+    </section>
+
+    <div class="side-column">
+      <section class="card" aria-labelledby="fields-title">
+        <h2 class="section-title" id="fields-title">Condições do ambiente</h2>
+        <p class="section-hint">Ajuste os valores observados na sala. As mudanças atualizam a representação visual.</p>
+        <div class="fields" id="fields"></div>
+      </section>
+
+      <section class="card" aria-labelledby="output-title">
+        <h2 class="section-title" id="output-title">Análise da IA</h2>
+        <div class="ai-output" id="ai-output" aria-live="polite">
+          <p class="ai-output__placeholder">A análise aparecerá aqui após o envio ao provedor.</p>
+        </div>
+      </section>
+    </div>
   </main>
+
   <script type="module" src="js/main.js"></script>
 </body>
 </html>
