@@ -110,7 +110,7 @@ export function normalizeFields(fields) {
   return fields.map((field) => {
     const fallback = asNumber(field.default) ?? 0;
     const value = asNumber(field.value);
-    return {
+    const normalized = {
       id: asText(field.id),
       title: asText(field.title),
       unit: asText(field.unit),
@@ -118,6 +118,8 @@ export function normalizeFields(fields) {
       default: fallback,
       value: value === null ? fallback : value
     };
+    if (field.custom === true) normalized.custom = true;
+    return normalized;
   });
 }
 
@@ -133,6 +135,44 @@ function mergeFieldValues(definitions, storedFields) {
     const storedValue = storedById.get(field.id);
     return storedValue === undefined ? field : { ...field, value: storedValue };
   });
+}
+
+function mergeCustomFields(baseFields, storedFields) {
+  const baseIds = new Set(baseFields.map((field) => field.id));
+  const baseCustomIds = new Set(
+    baseFields.filter((field) => field.custom === true).map((field) => field.id)
+  );
+  const extraIds = new Set();
+  const extraFields = [];
+  const errors = [];
+
+  (Array.isArray(storedFields) ? storedFields : []).forEach((field) => {
+    if (!field || typeof field !== "object" || Array.isArray(field) || field.custom !== true) return;
+
+    const check = verifyFields([field]);
+    if (!check.ok) {
+      const label = asText(field.id) || "sem id";
+      errors.push(`Variável personalizada ignorada (${label}): ${check.errors.join(" ")}`);
+      return;
+    }
+
+    const [normalized] = normalizeFields([field]);
+    if (baseIds.has(normalized.id)) {
+      if (!baseCustomIds.has(normalized.id)) {
+        errors.push(`Variável personalizada ignorada: id "${normalized.id}" já está em uso.`);
+      }
+      return;
+    }
+    if (extraIds.has(normalized.id)) {
+      errors.push(`Variável personalizada ignorada: id "${normalized.id}" já está em uso.`);
+      return;
+    }
+
+    extraIds.add(normalized.id);
+    extraFields.push(normalized);
+  });
+
+  return { fields: extraFields, errors };
 }
 
 async function resolveProvider(storedProvider) {
@@ -179,7 +219,10 @@ async function resolveFields(storedFields) {
     }
   }
 
-  const fields = mergeFieldValues(definitions, storedFields);
+  const baseFields = mergeFieldValues(definitions, storedFields);
+  const custom = mergeCustomFields(baseFields, storedFields);
+  const fields = [...baseFields, ...custom.fields];
+  errors.push(...custom.errors);
   setFields(fields);
   return { fields, errors };
 }

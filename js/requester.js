@@ -38,7 +38,7 @@ export async function requestProvider(provider, fields) {
     });
   } catch {
     throw new Error(
-      "Falha de rede ao contatar o provedor. Verifique a conexão e se o provedor permite CORS."
+      "Falha de rede ao contatar o provedor (TypeError: Failed to fetch). Verifique a conexão (rede) e se o provedor permite CORS."
     );
   }
 
