@@ -1,0 +1,23 @@
+[
+  {
+    "id": "iluminacao",
+    "title": "Iluminação",
+    "unit": "lux",
+    "description": "Nível de iluminação da sala; valores baixos podem indicar pouca luz natural ou artificial.",
+    "default": 300
+  },
+  {
+    "id": "volume",
+    "title": "Volume de barulho",
+    "unit": "dB",
+    "description": "Nível de ruído ambiente; sons altos podem distrair o aluno observado.",
+    "default": 45
+  },
+  {
+    "id": "temperatura",
+    "title": "Temperatura",
+    "unit": "°C",
+    "description": "Temperatura da sala; calor ou frio extremos podem afetar a concentração e o conforto.",
+    "default": 24
+  }
+]
